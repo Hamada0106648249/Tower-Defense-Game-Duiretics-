@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pharma Tower Defense</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root{
+      --tile: 64px;
+    }
+    body{font-family:'Poppins',sans-serif}
+    canvas{image-rendering: pixelated}
+    .btn{ @apply bg-blue-600 text-white font-semibold py-2 px-4 rounded-lg shadow hover:bg-blue-700 active:scale-95 transition; }
+    .card{ @apply bg-white rounded-2xl shadow p-4; }
+    .disabled{ @apply opacity-50 pointer-events-none; }
+    /* Simple tooltip */
+    .tooltip{ position:relative; }
+    .tooltip .tip{ display:none; position:absolute; z-index:20; left:0; bottom:110%; min-width:240px; }
+    .tooltip:hover .tip{ display:block; }
+    /* Mobile fixes */
+    @media (max-width: 1024px){
+      :root{ --tile: 48px; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+  <!-- Header -->
+  <header class="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <span class="text-3xl">🧪🛡️</span>
+      <div>
+        <h1 class="text-2xl lg:text-3xl font-extrabold text-slate-800">Pharma Tower Defense</h1>
+        <p class="text-slate-600 -mt-1">Use diuretics wisely to stop the pathophysiology wave.</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="btnHelp" class="btn">How to Play</button>
+      <button id="btnReset" class="btn">Reset</button>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-3 gap-4 pb-6">
+    <!-- Game Panel -->
+    <section class="lg:col-span-2 card">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-4">
+          <div class="text-slate-700"><span class="font-semibold">Wave:</span> <span id="wave">1</span>/<span id="waveTotal">10</span></div>
+          <div class="text-slate-700"><span class="font-semibold">Lives:</span> <span id="lives">20</span></div>
+          <div class="text-slate-700"><span class="font-semibold">Credits:</span> <span id="money">100</span> 💊</div>
+          <div class="text-slate-700"><span class="font-semibold">Score:</span> <span id="score">0</span></div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnStart" class="btn">Start</button>
+          <button id="btnFast" class="btn">⏩ x1</button>
+        </div>
+      </div>
+
+      <div class="relative overflow-auto rounded-xl border border-slate-200">
+        <canvas id="game" width="960" height="512" class="bg-slate-50 block"></canvas>
+        <!-- Path legend overlay -->
+        <div class="absolute left-2 top-2 bg-white/80 backdrop-blur rounded-lg px-3 py-1 text-xs text-slate-700 shadow">Path: ➡️➡️➡️⬇️➡️➡️⬆️➡️➡️⬇️➡️➡️</div>
+      </div>
+
+      <div class="mt-4 grid sm:grid-cols-2 gap-3">
+        <div class="card">
+          <h3 class="text-lg font-bold text-slate-800 mb-2">Placements</h3>
+          <p class="text-sm text-slate-600">Click on a free tile to place the selected drug. Towers cannot be placed on the gray path. You can sell a tower for 70% refund.</p>
+        </div>
+        <div class="card">
+          <h3 class="text-lg font-bold text-slate-800 mb-2">Win / Lose</h3>
+          <p class="text-sm text-slate-600">Survive all waves. Each enemy that reaches the end costs one life. Zero lives = game over. Your best score is saved locally.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sidebar: Pharmaco Towers -->
+    <aside class="card">
+      <h2 class="text-xl font-bold text-slate-800 mb-2">Towers (Diuretics)</h2>
+      <p class="text-sm text-slate-600 mb-3">Each drug attacks certain pathologies more effectively. Hover for mechanisms and uses.</p>
+
+      <div id="towers" class="space-y-3"></div>
+
+      <div class="mt-4 flex items-center justify-between">
+        <button id="btnSell" class="btn disabled">Sell Selected (70%)</button>
+        <span id="selectedInfo" class="text-sm text-slate-600">No tower selected</span>
+      </div>
+
+      <hr class="my-4" />
+      <h3 class="text-lg font-semibold text-slate-800">Best Score</h3>
+      <div class="text-slate-700"><span id="best">0</span></div>
+
+      <hr class="my-4" />
+      <h3 class="text-lg font-semibold text-slate-800">Enemy Types</h3>
+      <ul class="text-sm text-slate-700 list-disc pl-5 space-y-1">
+        <li>💧 Edema / Volume Overload</li>
+        <li>📈 Hypertension</li>
+        <li>⚠️ Hypercalcemia Crisis</li>
+        <li>👁️ Raised Intraocular Pressure (IOP)</li>
+        <li>🧠 Cerebral Edema</li>
+        <li>🧬 Aldosterone Excess / ENaC Hyperactivity</li>
+      </ul>
+    </aside>
+  </main>
+
+  <!-- Help Modal -->
+  <dialog id="help" class="rounded-2xl p-0 w-[min(720px,95vw)]">
+    <div class="p-6">
+      <h2 class="text-2xl font-bold text-slate-800 mb-2">How to Play</h2>
+      <p class="text-slate-700 mb-3">Place diuretic towers on free tiles. Start the wave. Towers auto‑target enemies in range. Choose the right drug mix: each tower has damage multipliers against certain enemy types based on real pharmacology.</p>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div class="card">
+          <h3 class="font-semibold">Controls</h3>
+          <ul class="text-sm text-slate-700 list-disc pl-5">
+            <li>Select a tower in the sidebar.</li>
+            <li>Click a free tile to place it.</li>
+            <li>Click a placed tower to select and sell.</li>
+            <li>⏩ toggles game speed x1/x2/x3.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="font-semibold">Tip</h3>
+          <p class="text-sm text-slate-700">Loops (🌀) excel vs 💧 edema & ⚠️ hypercalcemia; Mannitol (💧) is great vs 👁️/🧠 pressure; Spironolactone (🛡️) suppresses aldosterone‑driven waves; Acetazolamide (🧮) counters 👁️ IOP; Amiloride (🚫Na⁺) helps vs ENaC hyperactivity; Thiazides (📘) aid BP control.</p>
+        </div>
+      </div>
+      <div class="mt-4 flex justify-end gap-2">
+        <form method="dialog"><button class="btn">Close</button></form>
+      </div>
+    </div>
+  </dialog>
+
+  <script>
+  // ======= Data (derived from your Diuretics Quest content) =======
+  const DRUGS = {
+    ACETAZOLAMIDE: {
+      key:'ACETAZOLAMIDE', name:'Acetazolamide', emoji:'🧮', cost: 70, range: 2.2, fireRate: 1.0, dmg: 10,
+      multipliers: { IOP:1.6, CEREBRAL:1.4, EDEMA:1.0, HYPERTENSION:1.0, HYPERCALCEMIA:0.8, ALDO_ENAC:1.0 },
+      info: {
+        mechanism:'Inhibits carbonic anhydrase in proximal tubule',
+        use:'Glaucoma, altitude sickness',
+        adverse:''
+      }
+    },
+    LOOP: {
+      key:'LOOP', name:'Loop Diuretics (Furosemide)', emoji:'🌀', cost: 90, range: 2.4, fireRate: 0.8, dmg: 16,
+      multipliers: { EDEMA:1.6, HYPERCALCEMIA:1.7, HYPERTENSION:1.2, IOP:1.0, CEREBRAL:1.1, ALDO_ENAC:1.0 },
+      info: {
+        mechanism:'Inhibit Na⁺/K⁺/2Cl⁻ in thick ascending limb',
+        use:'Acute pulmonary edema, hypercalcemia',
+        adverse:'Ototoxicity, hypokalemia'
+      }
+    },
+    THIAZIDE: {
+      key:'THIAZIDE', name:'Thiazide Diuretics', emoji:'📘', cost: 75, range: 2.0, fireRate: 1.1, dmg: 11,
+      multipliers: { HYPERTENSION:1.6, EDEMA:1.2, IOP:1.0, CEREBRAL:1.0, HYPERCALCEMIA:0.7, ALDO_ENAC:1.0 },
+      info: {
+        mechanism:'Inhibit Na⁺/Cl⁻ cotransport in DCT',
+        use:'First‑line in hypertension',
+        adverse:'Hyperglycemia, hyperlipidemia, hypercalcemia'
+      }
+    },
+    SPIRONO: {
+      key:'SPIRONO', name:'Spironolactone', emoji:'🛡️', cost: 85, range: 1.8, fireRate: 1.0, dmg: 12,
+      multipliers: { ALDO_ENAC:1.8, EDEMA:1.3, HYPERTENSION:1.2, IOP:1.0, CEREBRAL:1.0, HYPERCALCEMIA:0.9 },
+      info: {
+        mechanism:'Aldosterone antagonist at collecting duct',
+        use:'Hyperaldosteronism, resistant HF edema',
+        adverse:'Gynecomastia, anti‑androgenic effects'
+      }
+    },
+    MANNITOL: {
+      key:'MANNITOL', name:'Mannitol', emoji:'💧', cost: 80, range: 1.9, fireRate: 0.95, dmg: 13,
+      multipliers: { IOP:1.9, CEREBRAL:1.8, EDEMA:1.2, HYPERTENSION:1.0, HYPERCALCEMIA:1.0, ALDO_ENAC:0.9 },
+      info: {
+        mechanism:'Osmotic diuretic increases tubular fluid osmolarity',
+        use:'Reduces cerebral edema & intraocular pressure',
+        adverse:'Dehydration, hypernatremia'
+      }
+    },
+    AMILORIDE: {
+      key:'AMILORIDE', name:'Amiloride / Triamterene', emoji:'🚫Na⁺', cost: 65, range: 1.7, fireRate: 1.15, dmg: 9,
+      multipliers: { ALDO_ENAC:1.6, EDEMA:1.1, HYPERTENSION:1.1, IOP:1.0, CEREBRAL:1.0, HYPERCALCEMIA:0.9 },
+      info: {
+        mechanism:'Blocks ENaC channels in collecting duct',
+        use:"Liddle’s syndrome, K⁺‑sparing",
+        adverse:''
+      }
+    }
+  };
+
+  const ENEMY_TYPES = [
+    { key:'EDEMA', name:'Edema / Volume Overload', emoji:'💧', hp: 60, speed: 0.8 },
+    { key:'HYPERTENSION', name:'Hypertension', emoji:'📈', hp: 70, speed: 0.75 },
+    { key:'HYPERCALCEMIA', name:'Hypercalcemia Crisis', emoji:'⚠️', hp: 80, speed: 0.7 },
+    { key:'IOP', name:'Raised IOP', emoji:'👁️', hp: 65, speed: 0.85 },
+    { key:'CEREBRAL', name:'Cerebral Edema', emoji:'🧠', hp: 85, speed: 0.7 },
+    { key:'ALDO_ENAC', name:'Aldosterone/ENaC Excess', emoji:'🧬', hp: 75, speed: 0.8 }
+  ];
+
+  // ======= Game State =======
+  const TILE = 64; // also controlled via CSS var for layout text
+  const COLS = 15, ROWS = 8;
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const ui = {
+    wave: document.getElementById('wave'),
+    waveTotal: document.getElementById('waveTotal'),
+    lives: document.getElementById('lives'),
+    money: document.getElementById('money'),
+    score: document.getElementById('score'),
+    best: document.getElementById('best'),
+    btnStart: document.getElementById('btnStart'),
+    btnFast: document.getElementById('btnFast'),
+    btnReset: document.getElementById('btnReset'),
+    btnHelp: document.getElementById('btnHelp'),
+    help: document.getElementById('help'),
+    towers: document.getElementById('towers'),
+    btnSell: document.getElementById('btnSell'),
+    selectedInfo: document.getElementById('selectedInfo'),
+  };
+
+  let state = {
+    lives: 20,
+    money: 100,
+    score: 0,
+    best: +localStorage.getItem('pharma_td_best')||0,
+    wave: 1,
+    waveTotal: 10,
+    running: false,
+    speed: 1,
+    map: [],
+    path: [],
+    towers: [],
+    enemies: [],
+    projectiles: [],
+    selectedTowerType: null,
+    selectedTowerId: null,
+    nextId: 1
+  };
+
+  ui.best.textContent = state.best;
+  ui.waveTotal.textContent = state.waveTotal;
+
+  // ======= Map & Path =======
+  // 0 = buildable, 1 = path
+  function buildMap(){
+    state.map = Array.from({length: ROWS}, ()=>Array(COLS).fill(0));
+    // Design a path manually across grid
+    // Start at (0,3) move right 6, down 2, right 3, up 2, right 3, down 2, right to end
+    let r=3, c=0;
+    state.map[r][c]=1; state.path=[[c,r]];
+    function go(dx,dy,steps){
+      for(let i=0;i<steps;i++){ c+=dx; r+=dy; state.map[r][c]=1; state.path.push([c,r]); }
+    }
+    go(1,0,6); // right 6
+    go(0,1,2); // down 2
+    go(1,0,3); // right 3
+    go(0,-1,2); // up 2
+    go(1,0,3); // right 3
+    go(0,1,2); // down 2
+    go(1,0,COLS-1-c); // to end
+  }
+
+  // ======= Rendering =======
+  function drawGrid(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    for(let y=0;y<ROWS;y++){
+      for(let x=0;x<COLS;x++){
+        const isPath = state.map[y][x]===1;
+        ctx.fillStyle = isPath? '#cbd5e1' : '#e2e8f0';
+        ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.strokeRect(x*TILE,y*TILE,TILE,TILE);
+      }
+    }
+  }
+
+  function drawTowers(){
+    state.towers.forEach(t=>{
+      ctx.fillStyle = '#1d4ed8';
+      ctx.beginPath();
+      ctx.arc(t.x*TILE+TILE/2, t.y*TILE+TILE/2, 18, 0, Math.PI*2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '16px Poppins';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(t.emoji, t.x*TILE+TILE/2, t.y*TILE+TILE/2+1);
+      // Range (only for selected)
+      if(state.selectedTowerId===t.id){
+        ctx.strokeStyle='rgba(37,99,235,0.35)';
+        ctx.beginPath();
+        ctx.arc(t.x*TILE+TILE/2, t.y*TILE+TILE/2, t.range*TILE, 0, Math.PI*2);
+        ctx.stroke();
+      }
+    });
+  }
+
+  function drawEnemies(){
+    state.enemies.forEach(e=>{
+      // body
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(e.px, e.py, 14, 0, Math.PI*2);
+      ctx.fill();
+      // type emoji
+      ctx.font='16px Poppins';
+      ctx.textAlign='center'; ctx.textBaseline='middle';
+      ctx.fillStyle='#fff';
+      ctx.fillText(e.emoji, e.px, e.py+1);
+      // HP bar
+      const w=32, h=6;
+      const hpPct = Math.max(0,e.hp)/e.maxhp;
+      ctx.fillStyle='#475569'; ctx.fillRect(e.px-w/2, e.py-22, w, h);
+      ctx.fillStyle='#22c55e'; ctx.fillRect(e.px-w/2, e.py-22, w*hpPct, h);
+    });
+  }
+
+  function drawProjectiles(){
+    ctx.fillStyle='#0ea5e9';
+    state.projectiles.forEach(p=>{
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4, 0, Math.PI*2);
+      ctx.fill();
+    });
+  }
+
+  function render(){
+    drawGrid();
+    drawTowers();
+    drawEnemies();
+    drawProjectiles();
+  }
+
+  // ======= Entities =======
+  function placeTower(x,y,type){
+    if(state.map[y][x]===1) return false; // cannot build on path
+    if(state.towers.some(t=>t.x===x && t.y===y)) return false;
+    const d=DRUGS[type];
+    if(state.money<d.cost) return false;
+    state.money-=d.cost;
+    ui.money.textContent=state.money;
+    const tower={ id: state.nextId++, type, x, y, range:d.range, fireRate:d.fireRate, dmg:d.dmg, emoji:d.emoji, cd:0 };
+    state.towers.push(tower);
+    return true;
+  }
+
+  function sellSelected(){
+    const idx = state.towers.findIndex(t=>t.id===state.selectedTowerId);
+    if(idx>=0){
+      const type = state.towers[idx].type;
+      const refund = Math.round(DRUGS[type].cost*0.7);
+      state.money+=refund; ui.money.textContent=state.money;
+      state.towers.splice(idx,1);
+      state.selectedTowerId=null;
+      ui.btnSell.classList.add('disabled');
+      ui.selectedInfo.textContent='No tower selected';
+    }
+  }
+
+  function spawnEnemy(type){
+    const t = ENEMY_TYPES.find(e=>e.key===type);
+    const [sx,sy] = state.path[0];
+    return {
+      id: state.nextId++,
+      type: t.key, name: t.name, emoji: t.emoji,
+      px: sx*TILE+TILE/2, py: sy*TILE+TILE/2,
+      step:0, progress:0,
+      speed: t.speed, baseSpeed:t.speed,
+      hp: t.hp, maxhp: t.hp
+    };
+  }
+
+  function moveEnemy(e, dt){
+    const cur = state.path[e.step];
+    const next = state.path[e.step+1];
+    if(!next){ // reached end
+      // damage player
+      state.lives-=1; ui.lives.textContent=state.lives;
+      // remove enemy
+      state.enemies = state.enemies.filter(x=>x.id!==e.id);
+      if(state.lives<=0){ gameOver(); }
+      return;
+    }
+    const x1=cur[0]*TILE+TILE/2, y1=cur[1]*TILE+TILE/2;
+    const x2=next[0]*TILE+TILE/2, y2=next[1]*TILE+TILE/2;
+    const dx=x2-x1, dy=y2-y1; const dist=Math.hypot(dx,dy);
+    e.progress += e.speed*dt*60;
+    let t=e.progress/dist;
+    if(t>=1){ e.step++; e.progress=0; e.px=x2; e.py=y2; }
+    else { e.px = x1 + dx*t; e.py = y1 + dy*t; }
+  }
+
+  function fire(tower, target){
+    const angle = Math.atan2(target.py-(tower.y*TILE+TILE/2), target.px-(tower.x*TILE+TILE/2));
+    state.projectiles.push({ x: tower.x*TILE+TILE/2, y: tower.y*TILE+TILE/2, vx: Math.cos(angle)*6*state.speed, vy: Math.sin(angle)*6*state.speed, dmg: calcDamage(tower.type, target.type, tower.dmg) , targetId: target.id});
+  }
+
+  function calcDamage(towerType, enemyType, base){
+    const mult = DRUGS[towerType].multipliers[enemyType]||1;
+    return Math.round(base*mult);
+  }
+
+  function updateProjectiles(){
+    state.projectiles.forEach(p=>{
+      p.x+=p.vx; p.y+=p.vy;
+      // collide with target (simple radius)
+      const target = state.enemies.find(e=>e.id===p.targetId);
+      if(target && Math.hypot(p.x-target.px, p.y-target.py) < 12){
+        target.hp -= p.dmg;
+        // reward
+        if(target.hp<=0){
+          state.enemies = state.enemies.filter(e=>e.id!==target.id);
+          state.money+=8; ui.money.textContent=state.money;
+          state.score+=15; ui.score.textContent=state.score;
+          if(state.score>state.best){ state.best=state.score; ui.best.textContent=state.best; localStorage.setItem('pharma_td_best', state.best); }
+        }
+        p.hit=true;
+      }
+    });
+    state.projectiles = state.projectiles.filter(p=>!p.hit && p.x>=0 && p.y>=0 && p.x<canvas.width && p.y<canvas.height);
+  }
+
+  function towerAI(dt){
+    state.towers.forEach(t=>{
+      t.cd -= dt*state.speed;
+      if(t.cd<=0){
+        // find nearest enemy in range
+        let target=null; let best=1e9;
+        state.enemies.forEach(e=>{
+          const d = Math.hypot(e.px-(t.x*TILE+TILE/2), e.py-(t.y*TILE+TILE/2))/TILE;
+          if(d<=t.range && d<best){ best=d; target=e; }
+        });
+        if(target){ fire(t,target); t.cd = Math.max(0.25, 1.2/t.fireRate); }
+      }
+    });
+  }
+
+  // ======= Waves =======
+  function generateWave(n){
+    // Increase difficulty; choose enemy mix emphasizing pharmacology variety
+    const patterns = [
+      ['EDEMA','EDEMA','HYPERTENSION'],
+      ['EDEMA','HYPERCALCEMIA'],
+      ['HYPERTENSION','HYPERTENSION','ALDO_ENAC'],
+      ['IOP','CEREBRAL'],
+      ['EDEMA','ALDO_ENAC','ALDO_ENAC'],
+      ['HYPERCALCEMIA','HYPERCALCEMIA','EDEMA'],
+      ['CEREBRAL','IOP','IOP'],
+      ['HYPERTENSION','EDEMA','ALDO_ENAC'],
+      ['EDEMA','HYPERCALCEMIA','CEREBRAL'],
+      ['ALDO_ENAC','HYPERTENSION','EDEMA','IOP']
+    ];
+    const base = patterns[(n-1)%patterns.length];
+    const count = 6 + n*2;
+    const bag = [];
+    for(let i=0;i<count;i++) bag.push(base[i%base.length]);
+    return bag;
+  }
+
+  let spawnQueue=[]; let spawnTimer=0;
+  function startWave(){
+    if(state.running) return;
+    state.running=true; ui.btnStart.classList.add('disabled');
+    const bag = generateWave(state.wave);
+    spawnQueue = bag.map(t=>spawnEnemy(t));
+    spawnTimer=0;
+  }
+
+  function updateWave(dt){
+    if(!state.running) return;
+    spawnTimer -= dt*state.speed;
+    if(spawnTimer<=0 && spawnQueue.length>0){
+      state.enemies.push(spawnQueue.shift());
+      spawnTimer = Math.max(0.25, 1.2 - state.wave*0.08);
+    }
+    // advance enemies
+    state.enemies.slice().forEach(e=> moveEnemy(e, dt));
+    // check end of wave
+    if(spawnQueue.length===0 && state.enemies.length===0){
+      state.running=false; ui.btnStart.classList.remove('disabled');
+      // next wave
+      if(state.wave < state.waveTotal){
+        state.wave++; ui.wave.textContent=state.wave;
+        state.money += 30; ui.money.textContent=state.money;
+      } else {
+        victory();
+      }
+    }
+  }
+
+  function gameOver(){
+    alert('Game Over. Try a different drug mix!');
+    hardReset();
+  }
+  function victory(){
+    alert('All waves cleared! Excellent pharmacology!');
+    hardReset();
+  }
+
+  function hardReset(){
+    state.lives=20; state.money=100; state.score=0; state.wave=1; state.running=false; state.enemies=[]; state.towers=[]; state.projectiles=[]; spawnQueue=[]; spawnTimer=0; ui.wave.textContent=state.wave; ui.lives.textContent=state.lives; ui.money.textContent=state.money; ui.score.textContent=state.score; ui.btnStart.classList.remove('disabled'); state.selectedTowerId=null; ui.btnSell.classList.add('disabled'); ui.selectedInfo.textContent='No tower selected';
+  }
+
+  // ======= Input =======
+  canvas.addEventListener('click', (e)=>{
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX-rect.left)/TILE);
+    const y = Math.floor((e.clientY-rect.top)/TILE);
+    // if clicking existing tower, select
+    const found = state.towers.find(t=>t.x===x && t.y===y);
+    if(found){ state.selectedTowerId=found.id; ui.btnSell.classList.remove('disabled'); ui.selectedInfo.textContent = DRUGS[found.type].name; return; }
+    // place
+    if(state.selectedTowerType){
+      const ok = placeTower(x,y,state.selectedTowerType);
+      if(!ok) {
+        // feedback
+        flashTile(x,y);
+      }
+    }
+  });
+
+  function flashTile(x,y){
+    ctx.save();
+    ctx.fillStyle='rgba(239,68,68,0.35)';
+    ctx.fillRect(x*TILE,y*TILE,TILE,TILE);
+    setTimeout(render,100);
+    ctx.restore();
+  }
+
+  ui.btnSell.addEventListener('click', ()=>{ if(!ui.btnSell.classList.contains('disabled')) sellSelected(); render(); });
+  ui.btnStart.addEventListener('click', startWave);
+  ui.btnFast.addEventListener('click', ()=>{
+    state.speed = state.speed%3 + 1; ui.btnFast.textContent = `⏩ x${state.speed}`;
+  });
+  ui.btnReset.addEventListener('click', ()=>{ hardReset(); render(); });
+  ui.btnHelp.addEventListener('click', ()=> ui.help.showModal());
+
+  // Build tower buttons from DRUGS
+  function buildSidebar(){
+    const container = ui.towers; container.innerHTML='';
+    Object.values(DRUGS).forEach(d=>{
+      const wrap = document.createElement('div'); wrap.className='tooltip';
+      const btn = document.createElement('button');
+      btn.className='w-full btn flex items-center justify-between';
+      btn.innerHTML = `<span>${d.emoji} <strong>${d.name}</strong></span><span>${d.cost} 💊</span>`;
+      btn.onclick=()=>{ state.selectedTowerType=d.key; state.selectedTowerId=null; ui.btnSell.classList.add('disabled'); ui.selectedInfo.textContent=`Placing: ${d.name}`; };
+      const tip = document.createElement('div'); tip.className='tip card text-sm';
+      tip.innerHTML = `<div class='font-semibold mb-1'>Mechanism</div><div class='text-slate-700 mb-2'>${d.info.mechanism}</div>
+                       <div class='font-semibold mb-1'>Therapeutic Use</div><div class='text-slate-700 mb-2'>${d.info.use||'-'}</div>
+                       ${d.info.adverse?`<div class='font-semibold mb-1'>Adverse Effects</div><div class='text-slate-700'>${d.info.adverse}</div>`:''}`;
+      wrap.appendChild(btn); wrap.appendChild(tip); container.appendChild(wrap);
+    });
+  }
+
+  // ======= Main Loop =======
+  let last=0;
+  function loop(ts){
+    const dt = (ts-last)/1000 || 0; last=ts;
+    updateWave(dt);
+    towerAI(dt);
+    updateProjectiles();
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // ======= Init =======
+  function init(){ buildMap(); buildSidebar(); render(); requestAnimationFrame(loop); }
+  init();
+  </script>
+</body>
+</html>
